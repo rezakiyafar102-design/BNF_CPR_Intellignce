@@ -1,0 +1,27 @@
+
+name: Test Build08 History
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download Build08 history
+        run: python build08_engine.py
+
+      - name: Save history artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build08-history
+          path: build08_history.json
