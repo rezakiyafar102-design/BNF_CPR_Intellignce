@@ -1,7 +1,11 @@
 
 import json
 from pathlib import Path
-from datetime import datetime, timezone
+
+import pandas as pd
+
+from build08_indicators import calculate_indicators
+
 
 HISTORY_FILE = Path("build08_history.json")
 
@@ -21,9 +25,7 @@ def load_history():
         )
 
     with HISTORY_FILE.open("r") as file:
-        data = json.load(file)
-
-    return data
+        return json.load(file)
 
 
 def normalize_candles(candles):
@@ -36,58 +38,88 @@ def normalize_candles(candles):
             "high": float(candle["high"]),
             "low": float(candle["low"]),
             "close": float(candle["close"]),
-            "volume": float(candle["baseVol"])
+            "volume": float(candle["baseVol"]),
         })
 
     result.sort(key=lambda x: x["time"])
 
-    return result
+    return pd.DataFrame(result)
 
 
 def validate_history(data):
-    report = {}
-
     for timeframe, required in TIMEFRAMES.items():
-        candles = normalize_candles(data[timeframe])
 
-        if len(candles) < required:
+        if timeframe not in data:
+            raise ValueError(
+                f"Missing timeframe: {timeframe}"
+            )
+
+        df = normalize_candles(data[timeframe])
+
+        if len(df) < required:
             raise ValueError(
                 f"Insufficient candles: {timeframe}"
             )
 
-        if len({c["time"] for c in candles}) != len(candles):
+        if df["time"].duplicated().any():
             raise ValueError(
                 f"Duplicate timestamps: {timeframe}"
             )
 
-        report[timeframe] = {
-            "count": len(candles),
-            "latest_close": candles[-1]["close"],
-            "latest_time": datetime.fromtimestamp(
-                candles[-1]["time"] / 1000,
-                tz=timezone.utc
-            ).isoformat()
-        }
+        print(
+            f"{timeframe}: {len(df)} candles validated"
+        )
 
-    return report
+
+def test_indicator_engine(data):
+    candles = normalize_candles(data["5m"])
+
+    result = calculate_indicators(candles)
+
+    latest = result.iloc[-1]
+
+    print("\nBUILD08 INDICATOR TEST")
+    print("-------------------------")
+
+    print(f"Close: {latest['close']}")
+    print(f"ATR: {latest['atr']}")
+    print(f"VWMA Fast: {latest['vwma_fast']}")
+    print(f"VWMA Slow: {latest['vwma_slow']}")
+    print(f"EMA 21: {latest['ema21']}")
+    print(f"EMA 50: {latest['ema50']}")
+    print(f"ADX: {latest['adx']}")
+
+    required_values = [
+        "atr",
+        "vwma_fast",
+        "vwma_slow",
+        "ema21",
+        "ema50",
+        "adx",
+    ]
+
+    for column in required_values:
+        if pd.isna(latest[column]):
+            raise ValueError(
+                f"Invalid indicator: {column}"
+            )
+
+    print("\nINDICATOR CALCULATION SUCCESS")
 
 
 def main():
     print("BNF CPR INTELLIGENCE")
-    print("BUILD 08 SIGNAL ENGINE")
+    print("BUILD 08")
     print("-------------------------")
 
     data = load_history()
-    report = validate_history(data)
 
-    for timeframe, info in report.items():
-        print(f"\nTimeframe: {timeframe}")
-        print(f"Candles: {info['count']}")
-        print(f"Latest close: {info['latest_close']}")
-        print(f"Latest time: {info['latest_time']}")
+    validate_history(data)
 
-    print("\nDATA VALIDATION SUCCESS")
-    print("Signal calculations are not enabled yet.")
+    test_indicator_engine(data)
+
+    print("\nDATA AND INDICATOR TEST SUCCESS")
+    print("Trading signals are not enabled yet.")
 
 
 if __name__ == "__main__":
